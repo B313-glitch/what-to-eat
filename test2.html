@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>吃什麼轉盤</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #F4ECDF;   /* 米色：整頁底色 */
+    --sand:  #DAC8B5;   /* 淺棕：邊線、轉盤格 */
+    --bark:  #433229;   /* 深咖啡：文字 */
+    --wood:  #6E5740;   /* 中棕：次要文字 */
+    --pine:  #2F5D46;   /* 深綠：唯一的點綴色 */
+    --alert: #8C3B2B;   /* 磚紅：排除過敏原與警告 */
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--paper); color: var(--bark);
+    font: 16px/1.7 "Noto Sans TC", system-ui, sans-serif;
+  }
+  h1, h2, .name { font-family: "Noto Serif TC", serif; }
+
+  /* 頂部 */
+  .top { max-width: 1100px; margin: 0 auto; padding: 48px 24px 8px; }
+  h1 { margin: 0; font-size: clamp(44px, 9vw, 92px); font-weight: 900; line-height: 1.05; letter-spacing: .02em; }
+  .sub { margin: 12px 0 24px; color: var(--wood); font-size: 18px; }
+  .loc-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .manual-loc { display: flex; gap: 8px; flex: 1; min-width: 280px; max-width: 520px; }
+  .manual-loc input {
+    margin-top: 0; padding: 10px 16px; border-radius: 999px; font-size: 15px;
+  }
+  .manual-loc button { padding: 10px 20px; white-space: nowrap; font-size: 15px; }
+  #status { min-height: 28px; margin: 12px 0 0; color: var(--wood); }
+  #status a { color: var(--pine); font-weight: 700; }
+  .status-warn { color: var(--alert); font-weight: 700; }
+
+  /* 按鈕 */
+  button, a.primary { font: inherit; font-weight: 700; cursor: pointer; border-radius: 999px; padding: 12px 24px; text-decoration: none; display: inline-block; }
+  .primary { background: var(--pine); color: var(--paper); border: 2px solid var(--pine); }
+  .primary:disabled, .ghost:disabled { opacity: .5; cursor: wait; }
+  .ghost { background: transparent; color: var(--bark); border: 2px solid var(--bark); }
+  button:focus-visible, a:focus-visible, input:focus-visible + span, select:focus-visible, input[type=text]:focus-visible {
+    outline: 3px solid var(--pine); outline-offset: 2px;
+  }
+
+  /* 版面：左轉盤、右篩選；手機改為上下 */
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 56px; max-width: 1100px; margin: 0 auto; padding: 24px 24px 64px; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; gap: 32px; } }
+
+  /* 轉盤 */
+  .stage { text-align: center; }
+  .wheelWrap { position: relative; max-width: 480px; margin: 0 auto; padding-top: 18px; }
+  canvas { width: 100%; height: auto; display: block; }
+  .pointer {
+    position: absolute; top: 0; left: 50%; transform: translateX(-50%); z-index: 2;
+    border-left: 16px solid transparent; border-right: 16px solid transparent; border-top: 36px solid var(--pine);
+  }
+  .actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 24px; }
+  #result { min-height: 180px; margin-top: 24px; }
+  .name { margin: 0; font-size: clamp(28px, 5vw, 40px); font-weight: 700; line-height: 1.3; }
+  .meta { margin: 4px 0 12px; color: var(--wood); }
+
+  /* 結果資訊卡片 */
+  .result-card {
+    text-align: left; max-width: 480px; margin: 16px auto 20px; padding: 16px 20px;
+    background: #FBF6EC; border: 2px solid var(--sand); border-radius: 14px; font-size: 14px;
+  }
+  .badge-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  .badge {
+    display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 13px; font-weight: 700;
+  }
+  .badge-cat  { background: var(--sand); color: var(--bark); }
+  .badge-diet { background: var(--pine); color: var(--paper); }
+  .badge-safe { background: #E3EFE8; color: var(--pine); border: 1px solid var(--pine); }
+  .badge-warn { background: #F8E5E1; color: var(--alert); border: 1px solid var(--alert); }
+  .info-row { margin: 8px 0 0; padding-top: 8px; border-top: 1px dashed var(--sand); }
+  .info-label { font-weight: 700; color: var(--bark); display: block; margin-bottom: 4px; }
+  .osm-code {
+    display: inline-block; background: #EFE6D8; color: var(--bark);
+    padding: 1px 6px; border-radius: 4px; font-family: ui-monospace, monospace; font-size: 12px; margin: 2px 4px 2px 0;
+  }
+  .muted { color: var(--wood); }
+  .origin-note { margin: 0 0 12px; font-size: 13px; color: var(--wood); }
+  .result-btns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+
+  /* 篩選面板 */
+  .panel { border-left: 2px solid var(--sand); padding-left: 32px; }
+  @media (max-width: 860px) { .panel { border-left: 0; border-top: 2px solid var(--sand); padding: 24px 0 0; } }
+  h2 { margin: 0 0 16px; font-size: 24px; }
+  .group-title { margin: 0 0 8px; font-size: 14px; font-weight: 700; color: var(--wood); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+  .hint { margin: 0; color: var(--wood); font-size: 14px; }
+  .chip { position: relative; }
+  .chip input { position: absolute; opacity: 0; }
+  .chip span {
+    display: inline-block; padding: 4px 12px; font-size: 14px;
+    border: 2px solid var(--sand); border-radius: 999px; cursor: pointer; user-select: none;
+  }
+  .chip input:checked + span { background: var(--bark); border-color: var(--bark); color: var(--paper); }
+  .chip.avoid input:checked + span { background: var(--alert); border-color: var(--alert); color: var(--paper); }
+  .field { display: block; margin-bottom: 16px; font-weight: 500; }
+  select, input[type=text] {
+    display: block; width: 100%; margin-top: 4px; padding: 8px 12px; font: inherit; color: var(--bark);
+    background: #FBF6EC; border: 2px solid var(--sand); border-radius: 8px;
+  }
+  .check { display: block; margin-bottom: 18px; font-size: 14px; color: var(--wood); cursor: pointer; }
+  #count { margin: 20px 0 8px; font-weight: 700; color: var(--pine); }
+  .warn { margin: 0; font-size: 14px; color: var(--wood); }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <h1>吃什麼轉盤</h1>
+  <p class="sub">輸入地標、地址或自動定位，找出附近的店交給轉盤決定。</p>
+  <div class="loc-bar">
+    <div class="manual-loc">
+      <input type="text" id="manualInput" placeholder="輸入地標或地址（例：台北車站、逢甲大學）">
+      <button id="manualBtn" class="primary">搜尋此地點</button>
+    </div>
+    <button id="startBtn" class="ghost">📍 GPS 定位</button>
+    <button id="shareBtn" class="ghost">🔗 複製分享連結</button>
+  </div>
+  <p id="status" role="status"></p>
+</header>
+
+<main>
+  <section class="stage">
+    <div class="wheelWrap">
+      <div class="pointer"></div>
+      <canvas id="wheel" width="800" height="800" aria-label="餐廳轉盤"></canvas>
+    </div>
+    <div class="actions">
+      <button id="spinBtn" class="primary">轉！</button>
+      <button id="shuffleBtn" class="ghost">換一批店</button>
+      <button id="soundBtn" class="ghost" aria-pressed="true">🔊 音效開</button>
+    </div>
+    <div id="result" role="status"></div>
+  </section>
+
+  <aside class="panel" id="panel">
+    <h2>分類與縮小範圍</h2>
+
+    <p class="group-title">料理類型</p>
+    <div class="chips" id="cats"><p class="hint">搜尋完成後，這裡會出現餐廳類別。</p></div>
+
+    <p class="group-title">葷素分類</p>
+    <div class="chips" id="diets"><p class="hint">搜尋完成後自動分類葷素。</p></div>
+
+    <p class="group-title">避開過敏原（點選要排除的項目）</p>
+    <div class="chips" id="allergens"></div>
+    <label class="check">
+      <input type="checkbox" id="strictAllergen"> 嚴格模式：僅顯示地圖明確標示「無該過敏原」的店
+    </label>
+
+    <label class="field">距離
+      <select id="dist">
+        <option value="200">200 公尺內</option>
+        <option value="350">350 公尺內</option>
+        <option value="500" selected>500 公尺內</option>
+      </select>
+    </label>
+    <label class="field">想吃的關鍵字
+      <input type="text" id="want" placeholder="例如：麵，咖哩">
+    </label>
+    <label class="field">避開的關鍵字
+      <input type="text" id="avoid" placeholder="例如：火鍋，燒肉">
+    </label>
+
+    <p id="count" role="status"></p>
+    <p class="warn">資料來自志工維護的地圖，沒標示不代表沒有。有過敏請直接向店家確認，本工具無法保證安全。</p>
+  </aside>
+</main>
+
+<script>
+  /* ========== 1. 基本設定與資料 ========== */
+  const $ = (id) => document.getElementById(id);
+  const ctx = $("wheel").getContext("2d");
+
+  const COLORS = ["#F4ECDF", "#DAC8B5", "#92775D", "#2F5D46"];
+  const TEXTS  = ["#433229", "#433229", "#FFFFFF", "#FFFFFF"];
+
+  const CAT_ORDER  = ["中式", "日韓式", "西式", "速食", "咖啡甜點", "其他"];
+  const DIET_ORDER = ["葷食", "素食", "純素"];
+  const ALLERGEN_ORDER = ["麩質", "乳製品", "堅果花生", "蛋", "大豆", "海鮮"];
+
+  const CATS = {
+    "中式":   ["chinese", "taiwanese", "noodle", "hot_pot", "dumpling"],
+    "日韓式": ["japanese", "sushi", "ramen", "udon", "korean"],
+    "西式":   ["italian", "pizza", "french", "american", "steak_house", "western"],
+  };
+
+  const ALLERGEN_RULES = {
+    "麩質":     { osmFree: ["diet:gluten_free"], hints: ["noodle", "ramen", "udon", "pasta", "pizza", "bakery", "bread", "麵", "拉麵", "烏龍", "水餃", "包子", "饅頭", "麵包", "烘焙", "披薩"] },
+    "乳製品":   { osmFree: ["diet:dairy_free", "diet:lactose_free"], hints: ["pizza", "cheese", "ice_cream", "milk", "起司", "乳酪", "奶", "拿鐵", "冰淇淋", "焗烤"] },
+    "堅果花生": { osmFree: ["diet:nut_free", "diet:peanut_free"], hints: ["peanut", "nut", "satay", "花生", "堅果", "杏仁", "核桃", "沙茶", "麻醬"] },
+    "蛋":       { osmFree: ["diet:egg_free"], hints: ["omelet", "egg", "蛋", "歐姆", "親子丼", "蛋糕", "烘焙"] },
+    "大豆":     { osmFree: ["diet:soy_free"], hints: ["soy", "tofu", "豆漿", "豆腐", "豆花", "味噌", "素食"] },
+    "海鮮":     { osmFree: ["diet:seafood_free", "diet:shellfish_free"], hints: ["seafood", "sushi", "fish", "shrimp", "crab", "海鮮", "壽司", "生魚片", "魚", "蝦", "蟹", "蚵", "蛤", "小卷"] }
+  };
+
+  const OSM_DIET_LABELS = {
+    "diet:vegetarian":   "素食",
+    "diet:vegan":        "純素",
+    "diet:meat":         "葷食",
+    "diet:gluten_free":  "無麩質",
+    "diet:dairy_free":   "無乳製品",
+    "diet:lactose_free": "無乳糖",
+    "diet:nut_free":     "無堅果",
+    "diet:peanut_free":  "無花生",
+    "diet:egg_free":     "無蛋",
+    "diet:soy_free":     "無大豆",
+    "diet:seafood_free": "無海鮮",
+    "diet:halal":        "清真認證",
+    "diet:kosher":       "猶太潔食"
+  };
+  const OSM_VAL_LABELS = { "yes": "有提供", "only": "僅提供", "no": "無提供", "limited": "少量提供" };
+
+  const OK = ["yes", "only"];
+
+  let me = null;
+  let restaurants = [];
+  let filtered = [];
+  let excluded = [];
+  let lastShop = null;
+  let angle = 0;
+  let spinning = false;
+  let shops = [{ name: "拉麵" }, { name: "滷肉飯" }, { name: "咖哩" }, { name: "便當" }, { name: "火鍋" }, { name: "漢堡" }];
+
+  /* ========== 1.5 Web Audio API 音效引擎 ========== */
+  let audioCtx = null;
+  let soundEnabled = true;
+
+  function ensureAudio() {
+    if (!soundEnabled) return null;
+    if (!audioCtx) {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      if (AudioContext) audioCtx = new AudioContext();
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume();
+    }
+    return audioCtx;
+  }
+
+  function playTick() {
+    const ctxAudio = ensureAudio();
+    if (!ctxAudio) return;
+
+    const now = ctxAudio.currentTime;
+    const osc = ctxAudio.createOscillator();
+    const gain = ctxAudio.createGain();
+
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(920, now);
+    osc.frequency.exponentialRampToValueAtTime(320, now + 0.035);
+
+    gain.gain.setValueAtTime(0.18, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+
+    osc.connect(gain);
+    gain.connect(ctxAudio.destination);
+
+    osc.start(now);
+    osc.stop(now + 0.04);
+  }
+
+  function playWin() {
+    const ctxAudio = ensureAudio();
+    if (!ctxAudio) return;
+
+    const notes = [523.25, 659.25, 783.99, 1046.50];
+    const now = ctxAudio.currentTime;
+
+    notes.forEach((freq, idx) => {
+      const start = now + idx * 0.085;
+      const dur = idx === notes.length - 1 ? 0.45 : 0.22;
+
+      const osc = ctxAudio.createOscillator();
+      const gain = ctxAudio.createGain();
+
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, start);
+
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.linearRampToValueAtTime(0.18, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + dur);
+
+      osc.connect(gain);
+      gain.connect(ctxAudio.destination);
+
+      osc.start(start);
+      osc.stop(start + dur + 0.02);
+    });
+  }
+
+  function toggleSound() {
+    soundEnabled = !soundEnabled;
+    const btn = $("soundBtn");
+    btn.textContent = soundEnabled ? "🔊 音效開" : "🔇 靜音";
+    btn.setAttribute("aria-pressed", String(soundEnabled));
+    if (soundEnabled) playTick();
+  }
+
+  /* ========== 2. 小工具函式 ========== */
+  function esc(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  function shuffle(arr) {
+    const a = [...arr];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  function classifyCuisine(r) {
+    if (r.type === "cafe") return "咖啡甜點";
+    for (const [name, list] of Object.entries(CATS)) {
+      if (list.some((w) => r.cuisine.includes(w))) return name;
+    }
+    if (r.type === "fast_food") return "速食";
+    return "其他";
+  }
+
+  function classifyDiets(r) {
+    const tags = r.rawTags;
+    const text = (r.name + " " + r.cuisine).toLowerCase();
+    const diets = new Set();
+
+    const veganOnly = tags["diet:vegan"] === "only";
+    const vegOnly   = tags["diet:vegetarian"] === "only";
+    const hasVegan  = OK.includes(tags["diet:vegan"]) || text.includes("vegan") || text.includes("純素") || text.includes("全素");
+    const hasVeg    = OK.includes(tags["diet:vegetarian"]) || hasVegan || text.includes("vegetarian") || text.includes("素食") || text.includes("蔬食");
+
+    if (hasVegan) diets.add("純素");
+    if (hasVeg)   diets.add("素食");
+
+    const isPureVegShop = veganOnly || vegOnly || /素食|蔬食|齋/.test(r.name);
+    if (!isPureVegShop || OK.includes(tags["diet:meat"])) {
+      diets.add("葷食");
+    }
+    return [...diets];
+  }
+
+  function classifyAllergens(r) {
+    const tags = r.rawTags;
+    const text = (r.name + " " + r.cuisine).toLowerCase();
+    const freeList = [];
+    const possibleList = [];
+
+    for (const [allergen, rule] of Object.entries(ALLERGEN_RULES)) {
+      const isMarkedFree = rule.osmFree.some((k) => OK.includes(tags[k]));
+      if (isMarkedFree) {
+        freeList.push(allergen);
+      } else if (rule.hints.some((h) => text.includes(h))) {
+        possibleList.push(allergen);
+      }
+    }
+    return { freeList, possibleList };
+  }
+
+  function extractOsmDietTags(rawTags) {
+    return Object.entries(rawTags)
+      .filter(([k]) => k.startsWith("diet:"))
+      .map(([k, v]) => {
+        const keyLabel = OSM_DIET_LABELS[k] || k.replace("diet:", "");
+        const valLabel = OSM_VAL_LABELS[v] || v;
+        return `${keyLabel}：${valLabel} (${k}=${v})`;
+      });
+  }
+
+  function distance(r) {
+    const dLat = (r.lat - me.lat) * 111000;
+    const dLng = (r.lng - me.lng) * 111000 * Math.cos(me.lat * Math.PI / 180);
+    return Math.round(Math.sqrt(dLat * dLat + dLng * dLng));
+  }
+
+  const words = (id) => $(id).value.split(/[,，、\s]+/).filter((w) => w !== "");
+  const hasAny = (r, list) => list.some((w) => (r.name + " " + r.cuisine).toLowerCase().includes(w.toLowerCase()));
+
+  function renderAllergenChips() {
+    $("allergens").innerHTML = ALLERGEN_ORDER.map((a) =>
+      `<label class="chip avoid"><input type="checkbox" value="${a}"><span>無${a}</span></label>`
+    ).join("");
+  }
+
+  /* ========== 2.5 網址參數分享與還原 ========== */
+  function buildShareUrl() {
+    const url = new URL(window.location.href.split("?")[0]);
+    const params = url.searchParams;
+
+    if (me) {
+      params.set("lat", me.lat.toFixed(6));
+      params.set("lng", me.lng.toFixed(6));
+      params.set("label", me.label);
+    }
+    params.set("dist", $("dist").value);
+    if ($("strictAllergen").checked) params.set("strict", "1");
+    if ($("want").value.trim()) params.set("want", $("want").value.trim());
+    if ($("avoid").value.trim()) params.set("avoid", $("avoid").value.trim());
+
+    const avoidAllergens = [...document.querySelectorAll("#allergens input:checked")].map((el) => el.value);
+    if (avoidAllergens.length) params.set("no_allergen", avoidAllergens.join(","));
+
+    if (restaurants.length > 0) {
+      const cats = [...document.querySelectorAll("#cats input:checked")].map((el) => el.value);
+      const diets = [...document.querySelectorAll("#diets input:checked")].map((el) => el.value);
+      params.set("cats", cats.join(","));
+      params.set("diets", diets.join(","));
+    }
+    return url.toString();
+  }
+
+  async function copyShareLink() {
+    if (window.location.protocol === "file:") {
+      $("status").innerHTML = `<span class="status-warn">⚠️ 目前是本機檔案（file://），請先上傳到 Cloudflare Pages 或 GitHub Pages 取得公開網址後再分享。</span>`;
+      return;
+    }
+
+    const shareUrl = buildShareUrl();
+    window.history.replaceState(null, "", shareUrl);
+
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      const btn = $("shareBtn");
+      const oldText = btn.textContent;
+      btn.textContent = "✅ 已複製連結！";
+      $("status").textContent = me
+        ? `已複製包含「${me.label}」與篩選條件的分享連結，貼給朋友即可直接開轉！`
+        : "已複製網址！建議先設定地點與條件後再複製，朋友點開就能直接轉。";
+      setTimeout(() => { btn.textContent = oldText; }, 2200);
+    } catch {
+      prompt("請複製以下連結分享給朋友：", shareUrl);
+    }
+  }
+
+  async function restoreFromUrl() {
+    const params = new URLSearchParams(window.location.search);
+    if ([...params.keys()].length === 0) return;
+
+    if (params.has("dist")) $("dist").value = params.get("dist");
+    if (params.get("strict") === "1") $("strictAllergen").checked = true;
+    if (params.has("want")) $("want").value = params.get("want");
+    if (params.has("avoid")) $("avoid").value = params.get("avoid");
+
+    if (params.has("no_allergen")) {
+      const list = params.get("no_allergen").split(",");
+      document.querySelectorAll("#allergens input").forEach((el) => {
+        el.checked = list.includes(el.value);
+      });
+    }
+
+    const lat = parseFloat(params.get("lat"));
+    const lng = parseFloat(params.get("lng"));
+    if (!Number.isNaN(lat) && !Number.isNaN(lng)) {
+      const label = params.get("label") || `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+      me = { lat, lng, label };
+      $("manualInput").value = label;
+      $("status").textContent = `正在載入分享地點「${label}」的餐廳…`;
+
+      try {
+        await search();
+        if (params.has("cats")) {
+          const cats = params.get("cats").split(",");
+          document.querySelectorAll("#cats input").forEach((el) => { el.checked = cats.includes(el.value); });
+        }
+        if (params.has("diets")) {
+          const diets = params.get("diets").split(",");
+          document.querySelectorAll("#diets input").forEach((el) => { el.checked = diets.includes(el.value); });
+        }
+        applyFilter();
+        renderLocationStatus(label, false);
+      } catch (err) {
+        $("status").textContent = "載入分享地點失敗：" + err.message;
+      }
+    }
+  }
+
+  /* ========== 3. 定位 + 地標地理編碼 + 搜尋 ========== */
+  function renderLocationStatus(labelText, isIpFallback = false) {
+    const checkUrl = `https://www.google.com/maps/search/?api=1&query=${me.lat},${me.lng}`;
+    const warnHtml = isIpFallback
+      ? `<br><span class="status-warn">⚠️ 偵測到瀏覽器使用網路 IP 粗略定位（可能偏到電信機房所在地），建議直接在上方輸入當地地址或捷運站。</span>`
+      : "";
+    $("status").innerHTML = `在「${esc(labelText)}」附近找到 ${restaurants.length} 間店（<a href="${checkUrl}" target="_blank" rel="noopener">在地圖確認起點</a>）。${warnHtml}`;
+  }
+
+  async function start() {
+    $("startBtn").disabled = true;
+    try {
+      $("status").textContent = "開啟高精準度定位中…";
+      const pos = await new Promise((ok, no) =>
+        navigator.geolocation.getCurrentPosition(ok, no, {
+          enableHighAccuracy: true,
+          timeout: 12000,
+          maximumAge: 0
+        }));
+      const accuracy = pos.coords.accuracy || 0;
+      const isIpFallback = accuracy > 500;
+      const label = accuracy ? `目前定位（誤差約 ${Math.round(accuracy)} 公尺）` : "目前定位";
+
+      me = { lat: pos.coords.latitude, lng: pos.coords.longitude, label };
+
+      $("status").textContent = "搜尋附近餐廳…";
+      await search();
+      renderLocationStatus(label, isIpFallback);
+    } catch (err) {
+      $("status").textContent = err.code === 1
+        ? "無法取得 GPS 位置，請直接在左側輸入地標或地址。"
+        : "GPS 定位失敗：" + err.message + "，可改在左側輸入地標或地址。";
+    }
+    $("startBtn").disabled = false;
+  }
+
+  async function geocodeAddress(query) {
+    const base = "https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=zh-TW&q=";
+    let res = await fetch(base + encodeURIComponent(query) + "&countrycodes=tw");
+    let list = res.ok ? await res.json() : [];
+
+    if (list.length === 0) {
+      res = await fetch(base + encodeURIComponent(query));
+      list = res.ok ? await res.json() : [];
+    }
+    if (list.length === 0) return null;
+
+    const hit = list[0];
+    const shortName = hit.display_name.split(",").slice(0, 3).map((s) => s.trim()).join("・");
+    return {
+      lat: parseFloat(hit.lat),
+      lng: parseFloat(hit.lon),
+      label: shortName || query
+    };
+  }
+
+  async function applyManualLocation() {
+    const raw = $("manualInput").value.trim();
+    if (!raw) return;
+
+    $("manualBtn").disabled = true;
+    try {
+      const coordMatch =
+        raw.match(/@(-?\d+\.\d+),\s*(-?\d+\.\d+)/) ||
+        raw.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) ||
+        raw.match(/^(-?\d+\.\d+)\s*[,，\s]\s*(-?\d+\.\d+)$/);
+
+      let labelText = raw;
+      if (coordMatch) {
+        const lat = parseFloat(coordMatch[1]);
+        const lng = parseFloat(coordMatch[2]);
+        labelText = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+        me = { lat, lng, label: labelText };
+      } else {
+        $("status").textContent = `正在尋找「${raw}」的位置…`;
+        const geo = await geocodeAddress(raw);
+        if (!geo) {
+          $("status").textContent = `找不到「${raw}」，建議加上縣市或路名（例如：台北市大安區忠孝復興站）。`;
+          $("manualBtn").disabled = false;
+          return;
+        }
+        me = { lat: geo.lat, lng: geo.lng, label: geo.label };
+        labelText = geo.label;
+      }
+
+      $("status").textContent = `正在搜尋「${labelText}」附近餐廳…`;
+      await search();
+      renderLocationStatus(labelText, false);
+    } catch (err) {
+      $("status").textContent = "搜尋失敗：" + err.message;
+    }
+    $("manualBtn").disabled = false;
+  }
+
+  async function search() {
+    const query = `
+      [out:json][timeout:25];
+      nwr["amenity"~"restaurant|fast_food|cafe"]["name"](around:500,${me.lat},${me.lng});
+      out center;`;
+    const res = await fetch("https://overpass-api.de/api/interpreter?data=" + encodeURIComponent(query));
+    if (!res.ok) throw new Error("伺服器忙碌中");
+    const data = await res.json();
+
+    restaurants = data.elements.map((el) => ({
+      name: el.tags.name,
+      type: el.tags.amenity,
+      cuisine: (el.tags.cuisine || "").toLowerCase(),
+      rawTags: el.tags,
+      lat: el.lat ?? el.center.lat,
+      lng: el.lon ?? el.center.lon,
+    }));
+
+    restaurants.forEach((r) => {
+      r.category = classifyCuisine(r);
+      r.diets = classifyDiets(r);
+      const { freeList, possibleList } = classifyAllergens(r);
+      r.allergenFree = freeList;
+      r.possibleAllergens = possibleList;
+      r.osmDietTags = extractOsmDietTags(r.rawTags);
+      r.dist = distance(r);
+    });
+
+    excluded = [];
+
+    $("cats").innerHTML = CAT_ORDER.map((c) => {
+      const n = restaurants.filter((r) => r.category === c).length;
+      return `<label class="chip"><input type="checkbox" value="${c}" ${n ? "checked" : ""}><span>${c} ${n}</span></label>`;
+    }).join("");
+
+    $("diets").innerHTML = DIET_ORDER.map((d) => {
+      const n = restaurants.filter((r) => r.diets.includes(d)).length;
+      return `<label class="chip"><input type="checkbox" value="${d}" ${n ? "checked" : ""}><span>${d} ${n}</span></label>`;
+    }).join("");
+
+    applyFilter();
+  }
+
+  /* ========== 4. 篩選 ========== */
+  function applyFilter() {
+    if (restaurants.length === 0) return;
+    const cats = [...document.querySelectorAll("#cats input:checked")].map((el) => el.value);
+    const selectedDiets = [...document.querySelectorAll("#diets input:checked")].map((el) => el.value);
+    const avoidAllergens = [...document.querySelectorAll("#allergens input:checked")].map((el) => el.value);
+    const strictAllergen = $("strictAllergen").checked;
+    const maxDist = Number($("dist").value);
+    const want = words("want");
+    const avoid = words("avoid");
+
+    filtered = restaurants.filter((r) => {
+      const matchCat  = cats.includes(r.category);
+      const matchDiet = r.diets.some((d) => selectedDiets.includes(d));
+      const matchDist = r.dist <= maxDist;
+      const matchWant = want.length === 0 || hasAny(r, want);
+      const matchAvoid = !hasAny(r, avoid);
+
+      const matchAllergen = avoidAllergens.every((a) =>
+        strictAllergen
+          ? r.allergenFree.includes(a)
+          : !r.possibleAllergens.includes(a)
+      );
+
+      return matchCat && matchDiet && matchDist && matchWant && matchAvoid && matchAllergen;
+    });
+
+    updateWheel();
+  }
+
+  $("panel").addEventListener("input", applyFilter);
+
+  /* ========== 5. 轉盤 ========== */
+  function updateWheel() {
+    $("result").innerHTML = "";
+    const pool = filtered.filter((r) => !excluded.includes(r.name));
+    shops = pool.length ? shuffle(pool).slice(0, 12) : [{ name: "沒有符合的店" }];
+    $("count").textContent = `符合 ${filtered.length} 間，轉盤上放 ${pool.length ? shops.length : 0} 間`;
+    draw();
+  }
+
+  function getSliceColorIndex(i, n) {
+    if (n % 2 === 0) {
+      const half = n / 2;
+      const idx = i < half ? i : i - half;
+      let k = idx % COLORS.length;
+      if (idx === half - 1 && k === 0 && half > 1) k = 2;
+      return k;
+    }
+    let k = i % COLORS.length;
+    if (i === n - 1 && k === 0 && n > 1) k = 2;
+    return k;
+  }
+
+  function draw() {
+    const n = shops.length, step = 2 * Math.PI / n;
+    ctx.clearRect(0, 0, 800, 800);
+
+    for (let i = 0; i < n; i++) {
+      const a = angle + i * step;
+      const k = getSliceColorIndex(i, n);
+
+      ctx.beginPath();
+      ctx.moveTo(400, 400);
+      ctx.arc(400, 400, 380, a, a + step);
+      ctx.closePath();
+      ctx.fillStyle = COLORS[k];
+      ctx.fill();
+      ctx.strokeStyle = "#F4ECDF";
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      const name = shops[i].name;
+      const label = name.length > 8 ? name.slice(0, 8) + "…" : name;
+      ctx.save();
+      ctx.translate(400, 400);
+      ctx.rotate(a + step / 2);
+      ctx.fillStyle = TEXTS[k];
+      ctx.font = '700 30px "Noto Sans TC", sans-serif';
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      ctx.fillText(label, 350, 0);
+      ctx.restore();
+    }
+
+    ctx.strokeStyle = "#433229";
+    ctx.lineWidth = 10;
+    ctx.beginPath(); ctx.arc(400, 400, 380, 0, 2 * Math.PI); ctx.stroke();
+    ctx.beginPath(); ctx.arc(400, 400, 52, 0, 2 * Math.PI);
+    ctx.fillStyle = "#F4ECDF"; ctx.fill();
+    ctx.lineWidth = 6; ctx.stroke();
+  }
+
+  function getPointerIndex() {
+    const n = shops.length, step = 2 * Math.PI / n, tp = 2 * Math.PI;
+    const pos = ((-Math.PI / 2 - angle) % tp + tp) % tp;
+    return Math.floor(pos / step);
+  }
+
+  function spin() {
+    if (spinning) return;
+    ensureAudio();
+    spinning = true;
+    $("result").innerHTML = "";
+    let speed = 0.4 + Math.random() * 0.3;
+    let lastTickIdx = getPointerIndex();
+
+    const timer = setInterval(() => {
+      angle += speed;
+      speed *= 0.985;
+      draw();
+
+      const currentIdx = getPointerIndex();
+      if (currentIdx !== lastTickIdx) {
+        playTick();
+        lastTickIdx = currentIdx;
+      }
+
+      if (speed < 0.002) {
+        clearInterval(timer);
+        spinning = false;
+        showResult();
+      }
+    }, 16);
+  }
+
+  function showResult() {
+    const shop = shops[getPointerIndex()];
+    lastShop = shop;
+    playWin();
+
+    let html = `<p class="name">${esc(shop.name)}</p>`;
+    if (shop.lat !== undefined) {
+      const originParam = me ? `&origin=${me.lat},${me.lng}` : "";
+      const url = `https://www.google.com/maps/dir/?api=1${originParam}&destination=${shop.lat},${shop.lng}&travelmode=walking`;
+
+      const dietBadges = (shop.diets || [])
+        .map((d) => `<span class="badge badge-diet">${esc(d)}</span>`)
+        .join("");
+
+      const osmHtml = shop.osmDietTags && shop.osmDietTags.length
+        ? shop.osmDietTags.map((t) => `<span class="osm-code">${esc(t)}</span>`).join("")
+        : `<span class="muted">地圖未填寫原始飲食標籤（僅依店名與料理推斷）</span>`;
+
+      const safeBadges = (shop.allergenFree || [])
+        .map((a) => `<span class="badge badge-safe">✓ 標示無${esc(a)}</span>`)
+        .join(" ");
+      const warnBadges = (shop.possibleAllergens || [])
+        .map((a) => `<span class="badge badge-warn">⚠ 可能含${esc(a)}</span>`)
+        .join(" ");
+
+      let allergenHtml = "";
+      if (safeBadges || warnBadges) {
+        allergenHtml = `${safeBadges} ${warnBadges}`;
+      } else {
+        allergenHtml = `<span class="muted">未偵測到特定過敏原關鍵字，若有過敏體質仍請向店家確認。</span>`;
+      }
+
+      html += `
+        <p class="meta">距離約 ${shop.dist} 公尺${shop.cuisine ? `・料理標籤：${esc(shop.cuisine)}` : ""}</p>
+        <div class="result-card">
+          <div class="badge-row">
+            <span class="badge badge-cat">${esc(shop.category)}</span>
+            ${dietBadges}
+          </div>
+          <div class="info-row">
+            <span class="info-label">OSM 原始飲食標示</span>
+            ${osmHtml}
+          </div>
+          <div class="info-row">
+            <span class="info-label">過敏原提醒</span>
+            ${allergenHtml}
+          </div>
+        </div>
+        ${me ? `<p class="origin-note">導航起點：${esc(me.label)}</p>` : ""}
+        <div class="result-btns">
+          <a class="primary" href="${url}" target="_blank" rel="noopener">開啟 Google 地圖導航</a>
+          <button class="ghost" onclick="excludeAndSpin()">排除這家再轉</button>
+        </div>`;
+    }
+    $("result").innerHTML = html;
+  }
+
+  function excludeAndSpin() {
+    excluded.push(lastShop.name);
+    updateWheel();
+    spin();
+  }
+
+  /* ========== 6. 綁定按鈕並初始化 ========== */
+  $("startBtn").addEventListener("click", start);
+  $("manualBtn").addEventListener("click", applyManualLocation);
+  $("manualInput").addEventListener("keydown", (e) => { if (e.key === "Enter") applyManualLocation(); });
+  $("shareBtn").addEventListener("click", copyShareLink);
+  $("spinBtn").addEventListener("click", spin);
+  $("shuffleBtn").addEventListener("click", () => { if (!spinning) updateWheel(); });
+  $("soundBtn").addEventListener("click", toggleSound);
+
+  renderAllergenChips();
+  draw();
+  document.fonts.ready.then(draw);
+  restoreFromUrl();
+</script>
+</body>
+</html>
